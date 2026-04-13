@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+public/A_minimal_*
+public/Two_separate_*
+public/_2026-*
+public/favicon.svg
+public/icons.svg
+src/assets/hero.png
+src/assets/react.svg
+src/assets/vite.svg
+src/index.css
