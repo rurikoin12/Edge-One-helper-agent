@@ -10,17 +10,42 @@ mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'loose
 let mermaidId = 0
 function MermaidChart({ code }) {
   const ref = useRef(null)
+  const [status, setStatus] = useState('rendering') // 'rendering' | 'success' | 'failed'
+  
   useEffect(() => {
     if (!ref.current || !code.trim()) return
     const id = `mermaid-${++mermaidId}`
-    mermaid.render(id, code.trim()).then(({ svg }) => {
-      if (ref.current) ref.current.innerHTML = svg
+    let cancelled = false
+    
+    // 先校验语法，失败不渲染（避免浏览器出现炸弹图标）
+    mermaid.parse(code.trim()).then(() => {
+      return mermaid.render(id, code.trim())
+    }).then(({ svg }) => {
+      if (cancelled || !ref.current) return
+      ref.current.innerHTML = svg
+      setStatus('success')
     }).catch(() => {
-      // 渲染失败就显示原始代码
-      if (ref.current) ref.current.textContent = code
+      // 渲染失败：不显示错误，只标记状态（外层会显示"图表生成中..."）
+      if (cancelled) return
+      setStatus('failed')
+      // 清空可能被 mermaid 写入的错误内容
+      if (ref.current) ref.current.innerHTML = ''
     })
+    
+    return () => { cancelled = true }
   }, [code])
-  return <div ref={ref} className="mermaid-chart" />
+  
+  return (
+    <div className="mermaid-wrap">
+      <div ref={ref} className={`mermaid-chart ${status === 'success' ? 'visible' : 'hidden'}`} />
+      {status !== 'success' && (
+        <div className="mermaid-placeholder">
+          <span className="mermaid-spinner">⚙️</span>
+          <span>图表生成中...</span>
+        </div>
+      )}
+    </div>
+  )
 }
 
 const MERMAID_KEYWORDS = ['graph ', 'graph\n', 'flowchart ', 'sequenceDiagram', 'classDiagram', 'stateDiagram', 'erDiagram', 'gantt', 'pie ', 'pie\n', 'gitGraph']
