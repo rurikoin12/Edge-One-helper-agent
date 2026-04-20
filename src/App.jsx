@@ -1,11 +1,39 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import mermaid from 'mermaid'
 import './App.css'
+
+// Mermaid 初始化
+mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'loose' })
+
+let mermaidId = 0
+function MermaidChart({ code }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!ref.current || !code.trim()) return
+    const id = `mermaid-${++mermaidId}`
+    mermaid.render(id, code.trim()).then(({ svg }) => {
+      if (ref.current) ref.current.innerHTML = svg
+    }).catch(() => {
+      // 渲染失败就显示原始代码
+      if (ref.current) ref.current.textContent = code
+    })
+  }, [code])
+  return <div ref={ref} className="mermaid-chart" />
+}
+
+const MERMAID_KEYWORDS = ['graph ', 'graph\n', 'flowchart ', 'sequenceDiagram', 'classDiagram', 'stateDiagram', 'erDiagram', 'gantt', 'pie ', 'pie\n', 'gitGraph']
+
+function isMermaidCode(code) {
+  const trimmed = (code || '').trim()
+  return MERMAID_KEYWORDS.some(kw => trimmed.startsWith(kw))
+}
 
 const KNOT_API = 'https://knot.woa.com/apigw/api/v1/agents/agui'
 const TOKEN = 'd1a237d8216b4383ac83f069154d7aa3'
 const ROUTER_ID = '9bc7bbbc6f854814a8600bc16ee1d357'
+const EO_WORKSPACE_UUID = 'eb4e06f3-04e3-4464-bb05-1e1f87131ff4'
 
 const AGENT_MAP = {
   security: { id: '23cf01620ef8478e9b8629c55f26f918', name: 'EdgeOne 安全分析专家', emoji: '🛡️' },
@@ -134,13 +162,15 @@ function randomPick(arr) {
   return arr[Math.floor(Math.random() * arr.length)]
 }
 
-async function callKnotStream(agentId, message, conversationId, onChunk, abortSignal) {
+async function callKnotStream(agentId, message, conversationId, onChunk, abortSignal, workspaceUuid = null) {
+  const inputBody = { message, conversation_id: conversationId, model: '', stream: true }
+  if (workspaceUuid) {
+    inputBody.chat_extra = { agent_client_uuid: workspaceUuid }
+  }
   const response = await fetch(`${KNOT_API}/${agentId}`, {
     method: 'POST',
     headers: { 'x-knot-api-token': TOKEN, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      input: { message, conversation_id: conversationId, model: 'deepseek-v3.1', stream: true }
-    }),
+    body: JSON.stringify({ input: inputBody }),
     signal: abortSignal,
   })
 
@@ -444,7 +474,7 @@ function App() {
     try {
       const result = await callKnotStream(agentInfo.id, lastRouteContext.question, '',
         (c) => setMessages(prev => { const u = [...prev]; u[u.length-1] = { role: 'assistant', content: c, isStreaming: true }; return u }),
-        abortController.signal)
+        abortController.signal, EO_WORKSPACE_UUID)
 
       if (!abortController.signal.aborted) {
         setConversationIds(prev => ({ ...prev, [agentKey]: result.conversationId }))
@@ -532,7 +562,7 @@ function App() {
         })
         const r = await callKnotStream(AGENT_MAP.op_assistant.id, trimmed, conversationIds.op_assistant || '',
           (c) => setMessages(prev => { const u = [...prev]; u[u.length-1] = { role: 'assistant', content: c, isStreaming: true }; return u }),
-          abortController.signal)
+          abortController.signal, EO_WORKSPACE_UUID)
         if (!abortController.signal.aborted) {
           setConversationIds(prev => ({ ...prev, op_assistant: r.conversationId }))
           setCurrentAgent('op_assistant')
@@ -587,7 +617,7 @@ function App() {
 
       const agentResult = await callKnotStream(agentInfo.id, trimmed, conversationIds[agentKey] || '',
         (c) => setMessages(prev => { const u = [...prev]; u[u.length-1] = { role: 'assistant', content: c, isStreaming: true }; return u }),
-        abortController.signal)
+        abortController.signal, EO_WORKSPACE_UUID)
 
       if (!abortController.signal.aborted) {
         setConversationIds(prev => ({ ...prev, [agentKey]: agentResult.conversationId }))
@@ -672,6 +702,11 @@ function App() {
                       a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
                       code: ({ node, inline, className, children, ...props }) => {
                         if (inline) return <code className="inline-code" {...props}>{children}</code>
+                        const codeStr = String(children).replace(/\n$/, '')
+                        // 检测 Mermaid 图表
+                        if (isMermaidCode(codeStr) || (className && className.includes('mermaid'))) {
+                          return <MermaidChart code={codeStr} />
+                        }
                         return <pre className="code-block"><code {...props}>{children}</code></pre>
                       }
                     }}

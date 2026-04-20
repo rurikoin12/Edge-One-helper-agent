@@ -317,6 +317,19 @@ body {
   border: none;
 }
 
+.mermaid-chart {
+  margin: var(--space-md) 0;
+  padding: var(--space-md);
+  background: var(--surface-raised);
+  border-radius: var(--radius-md);
+  box-shadow: var(--border) 0px 0px 0px 1px;
+  overflow-x: auto;
+}
+.mermaid-chart svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .message-content table {
   border-collapse: collapse;
   margin: var(--space-sm) 0;
