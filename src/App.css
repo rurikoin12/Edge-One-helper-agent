@@ -317,6 +317,48 @@ body {
   border: none;
 }
 
+.mermaid-wrap {
+  position: relative;
+  margin: var(--space-md) 0;
+}
+
+.mermaid-chart {
+  padding: var(--space-md);
+  background: var(--surface-raised);
+  border-radius: var(--radius-md);
+  box-shadow: var(--border) 0px 0px 0px 1px;
+  overflow-x: auto;
+}
+.mermaid-chart.hidden { display: none; }
+.mermaid-chart.visible { display: block; }
+.mermaid-chart svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  background: var(--surface-raised);
+  border-radius: var(--radius-md);
+  box-shadow: var(--border) 0px 0px 0px 1px;
+  color: var(--ink-tertiary);
+  font-size: 13.5px;
+}
+
+.mermaid-spinner {
+  display: inline-block;
+  animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 .message-content table {
   border-collapse: collapse;
   margin: var(--space-sm) 0;
@@ -865,4 +907,54 @@ body {
   .input-area { padding: var(--space-sm) var(--space-md) var(--space-md); }
   .message-content { max-width: 85vw; }
   .badge, .current-agent { display: none; }
+}
+
+/* === 综合反馈入口（输入框上方） === */
+.feedback-entry-row {
+  display: flex;
+  justify-content: center;
+  padding: 6px 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 2px;
+}
+
+.feedback-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  font-family: inherit;
+}
+
+.feedback-entry:hover:not(:disabled) {
+  color: var(--brand);
+  background: var(--brand-light);
+  border-color: var(--brand);
+}
+
+.feedback-entry:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.feedback-entry-icon {
+  font-size: 13px;
+}
+
+.feedback-entry-text {
+  letter-spacing: 0.2px;
+}
+
+@media (max-width: 640px) {
+  .feedback-entry-text {
+    font-size: 11.5px;
+  }
 }
