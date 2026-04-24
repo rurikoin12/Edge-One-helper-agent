@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import mermaid from 'mermaid'
 import './App.css'
+import { trackEvent, trackPageView } from './analytics.js'
 
 // Mermaid 初始化
 mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'loose' })
@@ -59,6 +60,10 @@ const KNOT_API = 'https://knot.woa.com/apigw/api/v1/agents/agui'
 const TOKEN = 'd1a237d8216b4383ac83f069154d7aa3'
 const ROUTER_ID = '9bc7bbbc6f854814a8600bc16ee1d357'
 const EO_WORKSPACE_UUID = 'eb4e06f3-04e3-4464-bb05-1e1f87131ff4'
+
+// === 反馈问卷（腾讯问卷）===
+// 未配置时入口按钮会置灰。配置方式见 docs/反馈问卷配置指南.md
+const FEEDBACK_FORM_URL = import.meta.env.VITE_FEEDBACK_FORM_URL || ''
 
 const AGENT_MAP = {
   security: { id: '23cf01620ef8478e9b8629c55f26f918', name: 'EdgeOne 安全分析专家', emoji: '🛡️' },
@@ -274,7 +279,7 @@ function Leaderboard({ onBack }) {
   return (
     <div className="home-page">
       <div className="leaderboard-header">
-        <button className="back-btn" onClick={onBack}>← 返回</button>
+        <button className="back-btn" onClick={() => { trackEvent('leaderboard_back_click'); onBack() }}>← 返回</button>
         <h1>📊 Agent 调用排行榜</h1>
         <p className="home-subtitle">总调用 {totalAll} 次 · 数据来源：本浏览器</p>
       </div>
@@ -349,6 +354,47 @@ function Leaderboard({ onBack }) {
 }
 
 function HomePage({ onStartChat, onOpenLeaderboard }) {
+  const handleHeroClick = () => {
+    trackEvent('nav_item_click', {
+      item_type: 'cta',
+      item_key: 'hero_chat_cta',
+      item_name: '🎯 不确定找谁？直接对话，智能推荐',
+    })
+    onStartChat()
+  }
+
+  const handleLeaderboardEntryClick = () => {
+    trackEvent('nav_item_click', {
+      item_type: 'entry',
+      item_key: 'leaderboard_entry',
+      item_name: '📊 Agent 调用排行榜',
+    })
+    onOpenLeaderboard()
+  }
+
+  const handleAgentCardClick = (key, agent, position) => {
+    trackEvent('nav_item_click', {
+      item_type: 'agent',
+      item_key: key,
+      item_name: agent.name,
+      item_url: `https://knot.woa.com/chat?web_key=${agent.id}`,
+      position,
+    })
+    trackUsage(key, 'navClick')
+  }
+
+  const handleToolCardClick = (idx, tool) => {
+    const key = `tool_${idx}`
+    trackEvent('nav_item_click', {
+      item_type: 'tool',
+      item_key: key,
+      item_name: tool.name,
+      item_url: tool.url,
+      position: idx,
+    })
+    trackUsage(key, 'navClick')
+  }
+
   return (
     <div className="home-page">
       <div className="home-hero">
@@ -357,7 +403,7 @@ function HomePage({ onStartChat, onOpenLeaderboard }) {
         </div>
         <h1>EdgeOne 提效助手</h1>
         <p className="home-subtitle">内部团队统一答疑入口，智能匹配最合适的专家</p>
-        <button className="home-cta" onClick={onStartChat}>
+        <button className="home-cta" onClick={handleHeroClick}>
           🎯 不确定找谁？直接对话，智能推荐
         </button>
       </div>
@@ -366,10 +412,10 @@ function HomePage({ onStartChat, onOpenLeaderboard }) {
         <h2>🔧 直接找专家</h2>
         <p className="home-section-desc">清楚自己的问题类型？直接点对应专家</p>
         <div className="home-grid">
-          {NAV_AGENTS.map(({ key, desc }) => {
+          {NAV_AGENTS.map(({ key, desc }, idx) => {
             const agent = AGENT_MAP[key]
             return (
-              <a key={key} className="home-card" href={`https://knot.woa.com/chat?web_key=${agent.id}`} target="_blank" rel="noopener noreferrer" onClick={() => trackUsage(key, 'navClick')}>
+              <a key={key} className="home-card" href={`https://knot.woa.com/chat?web_key=${agent.id}`} target="_blank" rel="noopener noreferrer" onClick={() => handleAgentCardClick(key, agent, idx)}>
                 <span className="home-card-emoji">{agent.emoji}</span>
                 <div className="home-card-info">
                   <span className="home-card-name">{agent.name}</span>
@@ -386,7 +432,7 @@ function HomePage({ onStartChat, onOpenLeaderboard }) {
         <p className="home-section-desc">报价、查价、费用计算等交互工具</p>
         <div className="home-grid tools">
           {NAV_TOOLS.map((tool, idx) => (
-            <a key={idx} className="home-card tool" href={tool.url} target="_blank" rel="noopener noreferrer" onClick={() => trackUsage(`tool_${idx}`, 'navClick')}>
+            <a key={idx} className="home-card tool" href={tool.url} target="_blank" rel="noopener noreferrer" onClick={() => handleToolCardClick(idx, tool)}>
               <div className="home-card-info">
                 <span className="home-card-name">{tool.name}</span>
                 <span className="home-card-desc">{tool.desc}</span>
@@ -397,7 +443,7 @@ function HomePage({ onStartChat, onOpenLeaderboard }) {
       </div>
 
       <div className="home-footer">
-        <button className="leaderboard-link" onClick={onOpenLeaderboard}>
+        <button className="leaderboard-link" onClick={handleLeaderboardEntryClick}>
           📊 Agent 调用排行榜
         </button>
       </div>
@@ -410,10 +456,15 @@ function App() {
     const h = window.location.hash.replace('#', '')
     return ['chat', 'leaderboard'].includes(h) ? h : 'home'
   })
+  // 保存上一页 pageKey，用于 PV 事件的 from_page 属性
+  const previousPageRef = useRef(null)
 
   // 页面切换时更新 URL hash
   const navigateTo = useCallback((target) => {
-    setPage(target)
+    setPage(prev => {
+      previousPageRef.current = prev
+      return target
+    })
     window.history.pushState(null, '', `#${target}`)
   }, [])
 
@@ -421,11 +472,20 @@ function App() {
   useEffect(() => {
     const handlePopState = () => {
       const h = window.location.hash.replace('#', '')
-      setPage(['chat', 'leaderboard'].includes(h) ? h : 'home')
+      const next = ['chat', 'leaderboard'].includes(h) ? h : 'home'
+      setPage(prev => {
+        previousPageRef.current = prev
+        return next
+      })
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+
+  // 页面切换后触发 $pageview 事件（含首次挂载）
+  useEffect(() => {
+    trackPageView(page, previousPageRef.current || 'direct')
+  }, [page])
 
   const [messages, setMessages] = useState(() => {
     const saved = loadFromStorage(STORAGE_KEYS.messages, null)
@@ -444,6 +504,8 @@ function App() {
   const abortControllerRef = useRef(null)
   const statusTimerRef = useRef(null)
   const statusStartRef = useRef(0)
+  // 记录发送时间戳，用于 chat_stop 事件的 elapsed_seconds 计算
+  const sendStartRef = useRef(0)
 
   // 启动滚动状态文案（必须在 switchAgent 之前声明）
   const stopStatusScroll = useCallback(() => {
@@ -480,7 +542,14 @@ function App() {
     if (!agentInfo) return
 
     saveFeedback(lastRouteContext.question, lastRouteContext.agentKey, agentKey)
-    
+    trackEvent('chat_agent_switch', {
+      from_agent_key: lastRouteContext.agentKey,
+      to_agent_key: agentKey,
+      to_agent_name: agentInfo.name,
+      is_recommended: Array.isArray(lastRouteContext.alternatives)
+        && lastRouteContext.alternatives.includes(agentKey),
+    })
+
     setFeedbackVisible(false)
     setFeedbackExpanded(false)
     setIsLoading(true)
@@ -537,6 +606,13 @@ function App() {
       abortControllerRef.current.abort()
       abortControllerRef.current = null
     }
+    const elapsedSeconds = sendStartRef.current
+      ? Math.round((Date.now() - sendStartRef.current) / 100) / 10
+      : 0
+    trackEvent('chat_stop', {
+      current_agent_key: currentAgent || 'unknown',
+      elapsed_seconds: elapsedSeconds,
+    })
     setIsLoading(false)
     stopStatusScroll()
     if (lastRouteContext) {
@@ -560,6 +636,13 @@ function App() {
 
     const abortController = new AbortController()
     abortControllerRef.current = abortController
+    sendStartRef.current = Date.now()
+
+    // 合规：仅上报字数与会话状态，不上报用户原文
+    trackEvent('chat_message_send', {
+      question_length: trimmed.length,
+      has_history: messages.length > 1,
+    })
 
     setFeedbackVisible(false)
     setFeedbackExpanded(false)
@@ -598,6 +681,11 @@ function App() {
 
       // Web 工具
       if (route.agent === 'web_tool') {
+        trackEvent('chat_route_hit', {
+          agent_key: 'web_tool',
+          tool_url: route.url,
+          tool_display_name: route.display_name,
+        })
         setMessages(prev => {
           const u = [...prev]; u[u.length-1] = {
             role: 'assistant',
@@ -610,6 +698,10 @@ function App() {
 
       // 追问
       if (route.agent === 'clarify') {
+        trackEvent('chat_route_clarify', {
+          // 合规：只上报 Router 返回的追问文本，不包含用户原问
+          clarify_question: route.question || '',
+        })
         setMessages(prev => {
           const u = [...prev]; u[u.length-1] = { role: 'assistant', content: `🤔 ${route.question}`, isStreaming: false }; return u
         })
@@ -621,7 +713,7 @@ function App() {
       const agentKey = route.agent in AGENT_MAP ? route.agent : 'op_assistant'
       startStatusScroll(agentInfo.name)
       setCurrentAgent(agentKey)
-      
+
       // 保存路由上下文（用于反馈切换）
       setLastRouteContext({
         question: trimmed,
@@ -629,6 +721,12 @@ function App() {
         alternatives: route.alternatives || [],
       })
       trackUsage(agentKey, 'routeHit')
+      trackEvent('chat_route_hit', {
+        agent_key: agentKey,
+        agent_name: agentInfo.name,
+        alternatives: route.alternatives || [],
+        tip_shown: Boolean(route.tip),
+      })
 
       setMessages(prev => {
         const u = [...prev]
@@ -668,6 +766,9 @@ function App() {
   }
 
   const handleNewChat = () => {
+    trackEvent('chat_new_conversation', {
+      previous_agent_key: currentAgent || '',
+    })
     if (abortControllerRef.current) abortControllerRef.current.abort()
     const newMessages = [{ role: 'assistant', content: '新对话开始啦 ✨ 有什么我可以帮你的？' }]
     setMessages(newMessages)
@@ -747,8 +848,14 @@ function App() {
             <div className="feedback-area">
               <div className="feedback-prompt">
                 <span>🎯 找到你想要的专家了吗？</span>
-                <div className="feedback-actions">
-                  <button className="feedback-btn good" onClick={() => { setFeedbackVisible(false); setFeedbackExpanded(false) }}>
+              <div className="feedback-actions">
+                  <button className="feedback-btn good" onClick={() => {
+                    trackEvent('chat_feedback_positive', {
+                      agent_key: lastRouteContext?.agentKey || currentAgent || 'unknown',
+                    })
+                    setFeedbackVisible(false)
+                    setFeedbackExpanded(false)
+                  }}>
                     👍 是的
                   </button>
                   <button className="feedback-btn switch" onClick={() => setFeedbackExpanded(!feedbackExpanded)}>
@@ -792,6 +899,29 @@ function App() {
       </main>
 
       <footer className="input-area">
+        {/* 反馈入口 */}
+        <div className="feedback-entry-row">
+          <button
+            className="feedback-entry"
+            onClick={() => {
+              if (!FEEDBACK_FORM_URL) return
+              trackEvent('nav_item_click', {
+                item_type: 'feedback',
+                item_key: 'feedback_form',
+                item_name: '反馈问题｜帮我们变得更好',
+                item_url: FEEDBACK_FORM_URL,
+              })
+              window.open(FEEDBACK_FORM_URL, '_blank', 'noopener')
+            }}
+            disabled={!FEEDBACK_FORM_URL}
+            title={FEEDBACK_FORM_URL ? '提交产品反馈 / 问题建议' : '问卷未配置，请联系管理员'}
+          >
+            <span className="feedback-entry-icon">💬</span>
+            <span className="feedback-entry-text">
+              {FEEDBACK_FORM_URL ? '反馈问题｜帮我们变得更好' : '反馈问题（问卷未配置）'}
+            </span>
+          </button>
+        </div>
         {status && <div className="status-bar" key={status}>{status}</div>}
         <div className="input-wrapper">
           <textarea
@@ -815,6 +945,7 @@ function App() {
           )}
         </div>
       </footer>
+
     </div>
   )
 }
