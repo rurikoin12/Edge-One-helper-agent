@@ -2,11 +2,12 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import mermaid from 'mermaid'
+import DOMPurify from 'dompurify'
 import './App.css'
 import { trackEvent, trackPageView } from './analytics.js'
 
 // Mermaid 初始化
-mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'loose' })
+mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'sandbox', htmlLabels: false })
 
 let mermaidId = 0
 function MermaidChart({ code }) {
@@ -23,14 +24,14 @@ function MermaidChart({ code }) {
       return mermaid.render(id, code.trim())
     }).then(({ svg }) => {
       if (cancelled || !ref.current) return
-      ref.current.innerHTML = svg
+      ref.current.innerHTML = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['foreignObject'] })
       setStatus('success')
     }).catch(() => {
       // 渲染失败：不显示错误，只标记状态（外层会显示"图表生成中..."）
       if (cancelled) return
       setStatus('failed')
       // 清空可能被 mermaid 写入的错误内容
-      if (ref.current) ref.current.innerHTML = ''
+      if (ref.current) ref.current.textContent = ''
     })
     
     return () => { cancelled = true }

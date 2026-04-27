@@ -12,6 +12,7 @@
     "verify:build": "npm run build && node scripts/check-build-analytics.mjs"
   },
   "dependencies": {
+    "dompurify": "^3.4.1",
     "mermaid": "^11.14.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
